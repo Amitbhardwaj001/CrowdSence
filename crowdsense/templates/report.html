@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>CrowdSense incident report: {{ venue.name }}</title>
+  <style>
+    body { font-family: "Segoe UI", system-ui, sans-serif; color: #1f1d3a; max-width: 900px; margin: 24px auto; padding: 0 20px; font-size: 11pt; }
+    h1 { margin: 0; font-size: 20pt; } h2 { font-size: 13pt; border-bottom: 2px solid #5b4de0; padding-bottom: 3px; margin-top: 22px; }
+    .muted { color: #6e6a92; } table { width: 100%; border-collapse: collapse; } th, td { text-align: left; padding: 5px 6px; border-bottom: 1px solid #e3e0f5; vertical-align: top; }
+    .status { display: inline-block; padding: 2px 10px; border-radius: 999px; color: #fff; font-weight: 700; }
+    .SAFE { background: #0fb89f; } .WATCH { background: #f59e0b; } .DANGER { background: #fb7a3c; } .CRITICAL { background: #f43f5e; }
+    .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; } .box { background: #f4f2ff; border-radius: 10px; padding: 8px 10px; }
+    .box b { display: block; font-size: 15pt; } @media print { button { display: none; } body { margin: 0 auto; } }
+  </style>
+</head>
+<body>
+  <button onclick="print()" style="float:right">Print / save as PDF</button>
+  <h1>CrowdSense incident report</h1>
+  <p class="muted">{{ venue.name }} · scenario: {{ scenario.name }} · {{ s.clock or "" }} (t = {{ "%.0f"|format(s.t) }} min) · status
+    <span class="status {{ s.status }}">{{ s.status }}</span></p>
+
+  <h2>Summary</h2>
+  <div class="grid">
+    <div class="box"><span class="muted">People inside</span><b>{{ s.inside }}</b></div>
+    <div class="box"><span class="muted">Peak density so far</span><b>{{ "%.2f"|format(peak) }} /m²</b></div>
+    <div class="box"><span class="muted">Left / boarded</span><b>{{ s.evacuated }}</b></div>
+    <div class="box"><span class="muted">Alerts raised</span><b>{{ alerts|selectattr("kind", "equalto", "alert")|list|length }}</b></div>
+  </div>
+
+  <h2>Zones now</h2>
+  <table><tr><th>Zone</th><th>People</th><th>People/m²</th><th>Level</th><th>Chance of crush (15 min)</th><th>Data source</th></tr>
+  {% for z in s.zones %}<tr><td>{{ z.name }}</td><td>{{ z.count }}</td><td>{{ z.density }}</td><td>{{ z.level }}</td>
+    <td>{{ (z.forecast.prob_critical * 100)|round|int }}%</td><td>{{ z.source }}</td></tr>{% endfor %}
+  </table>
+
+  {% if s.recommendations %}<h2>Recommended actions at this moment</h2>
+  <ol>{% for r in s.recommendations %}<li>{{ r.text }}: cuts modelled risk by {{ r.reduction_pct }}%</li>{% endfor %}</ol>{% endif %}
+
+  <h2>Timeline: alerts, events, camera readings and operator actions</h2>
+  <table><tr><th>Minute</th><th>Type</th><th>Message</th></tr>
+  {% for e in alerts|reverse %}<tr><td>{{ "%.0f"|format(e.t) }}</td><td>{{ e.kind }}{% if e.level %} ({{ e.level }}){% endif %}</td><td>{{ e.message }}</td></tr>
+  {% else %}<tr><td colspan="3" class="muted">No events recorded.</td></tr>{% endfor %}
+  </table>
+
+  {% if study %}<h2>System reliability (early-warning study on the crowd model)</h2>
+  <p>In {{ study.episodes }} randomised episodes, CrowdSense warned on average
+    <b>{{ study.policies.crowdsense.mean_lead_min }} min</b> before critical density, against
+    {{ study.policies.reactive_alarm.mean_lead_min }} min for a conventional density alarm at {{ study.reactive_density }} people/m².
+    Applying the top recommendation at the warning prevented {{ study.intervention.prevented }} of {{ study.intervention.crush_episodes }} crushes in the model.
+    <span class="muted">{{ study.note }}</span></p>{% endif %}
+  {% if demand %}<p class="muted">Arrival forecast (XGBoost) error 6-10 min ahead: {{ demand.horizons["10"].mae }} people/min
+    (no-change guess: {{ demand.horizons["10"].naive_mae }}), on {{ demand.test_days }} unseen simulated days.</p>{% endif %}
+  <p class="muted">CrowdSense is a decision-support prototype, not a certified safety system.</p>
+</body>
+</html>

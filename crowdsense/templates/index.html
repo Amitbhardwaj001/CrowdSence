@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CrowdSense: crowd-crush early warning</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script src="{{ url_for('static', filename='vendor/chart.umd.min.js') }}"></script>
+  <script defer src="{{ url_for('static', filename='vendor/three.min.js') }}"></script>
+</head>
+<body>
+<header>
+  <div>
+    <h1>CrowdSense</h1>
+    <p class="sub">AI early warning for crowd crush at stations, temples and events: cameras → density → 15-minute forecast → the action that prevents it</p>
+  </div>
+  <nav class="header-actions">
+    <button class="secondary" id="open-alerts">Alert channels</button>
+    <a class="pill-link" href="/report" target="_blank">Incident report</a>
+  </nav>
+</header>
+
+<section class="hero">
+  <canvas id="scene"></canvas>
+  <div class="hud-top">
+    <div class="badge" id="status-badge"><span class="dot"></span><span id="status-text">SAFE</span></div>
+    <div class="toolbar">
+      <select id="scenario" aria-label="Scenario"></select>
+      <button id="play">Start</button>
+      <button id="surge" class="warn">Crowd surge</button>
+      <button id="reset" class="secondary">Reset</button>
+      <label class="speed">Speed <input type="range" id="speed" min="1" max="4" value="2"></label>
+    </div>
+  </div>
+  <div class="hud-bottom"><span id="clock">t = 0 min</span><span id="scenario-about"></span></div>
+</section>
+
+<main>
+  <section class="cards">
+    <div class="card"><span class="label">People inside</span><span class="value" id="inside">–</span><span class="hint" id="evac">0 left the venue</span></div>
+    <div class="card"><span class="label">Highest density now</span><span class="value" id="maxd">–</span><span class="hint" id="maxd-zone">people per m²</span></div>
+    <div class="card"><span class="label">Time to critical</span><span class="value" id="ttc">–</span><span class="hint" id="ttc-hint">no danger forecast</span></div>
+    <div class="card" id="risk-card"><span class="label">Venue status</span><span class="value" id="status-big">–</span><span class="hint" id="phase">&nbsp;</span></div>
+    <div class="card" id="gate-card"><span class="label">Waiting outside the gate</span><span class="value" id="gate-q">–</span><span class="hint" id="gate-hint">&nbsp;</span></div>
+  </section>
+
+  <section class="pre" id="pre" hidden>
+    <h2>Warning signs detected</h2>
+    <ul id="pre-list"></ul>
+  </section>
+
+  <section class="reco" id="reco" hidden>
+    <h2>Recommended actions</h2>
+    <p class="muted">Each action was tried on the same 300 simulated futures; risk combines the chance and size of crush-level density.</p>
+    <div id="reco-list"></div>
+  </section>
+
+  <section class="grid">
+    <div class="panel wide">
+      <div class="panel-head"><h2>Density forecast: <span id="focus-name">–</span></h2>
+        <span class="muted">shaded band = 80% range of 300 simulated futures · red line = critical (5 people/m²)</span></div>
+      <div class="chart-box"><canvas id="chart"></canvas></div>
+    </div>
+
+    <div class="panel wide">
+      <h2>Zones</h2>
+      <table class="zones" id="zones"></table>
+    </div>
+
+    <div class="panel wide" id="gate-panel">
+      <div class="panel-head"><h2>Arrivals and entry gate</h2><span class="muted" id="demand-backend"></span></div>
+      <div class="two">
+        <div>
+          <div class="small-chart"><canvas id="demand-chart"></canvas></div>
+          <p class="muted" id="gate-note"></p>
+        </div>
+        <div>
+          <h3>What-if: screening lanes</h3>
+          <table class="mini" id="gate-table"></table>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel wide">
+      <div class="panel-head"><h2>Camera: measure the real crowd</h2>
+        <span class="muted">YOLOv8 + tracking on the ground plane · only counts leave this step, never faces</span></div>
+      <div class="cam-controls">
+        <select id="cam-select" aria-label="Camera"></select>
+        <input type="file" id="cam-file" accept="video/*,image/*">
+        <label class="muted"><input type="checkbox" id="cam-feed" checked> feed into live model</label>
+        <button id="cam-run">Analyse</button>
+        <span class="muted" id="cam-busy"></span>
+      </div>
+      <div class="two">
+        <div>
+          <div class="cam-view" id="cam-view"><div class="placeholder">Upload a photo or a short video from this camera.<br>Record from high up, looking down along the crowd.</div></div>
+          <div class="calib-box" id="calib-box" hidden>
+            Click the <b>four corners</b> of a floor rectangle you know the size of (top-left, top-right, bottom-right, bottom-left).
+            Width <input type="number" id="calib-w" value="4" step="0.1"> m · Length <input type="number" id="calib-l" value="10" step="0.1"> m
+            <button id="calib-save" disabled>Save calibration</button> <button class="secondary" id="calib-cancel">Cancel</button>
+          </div>
+        </div>
+        <div>
+          <div class="stats" id="cam-stats"></div>
+          <div class="row" style="justify-content:flex-start">
+            <button class="secondary" id="cam-calibrate">Calibrate camera</button>
+            <button class="secondary" id="cam-feed-now">Feed into model</button>
+            <button class="secondary" id="cam-flow">Use measured flow as capacity</button>
+          </div>
+          <p class="muted" id="cam-note"></p>
+          <div class="small-chart" style="height:160px"><canvas id="cam-chart"></canvas></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Paths and stairs</h2>
+      <div id="edges"></div>
+    </div>
+
+    <div class="panel">
+      <h2>Alerts and audit log</h2>
+      <ul id="events" class="events"><li class="muted">Nothing yet.</li></ul>
+    </div>
+
+    <div class="panel wide">
+      <div class="panel-head"><h2>Does it work? Early-warning study</h2><span class="muted" id="study-note"></span></div>
+      <div class="proof" id="proof"><span class="muted">Run <code>python -m crowdsense.evaluate</code> to generate the study.</span></div>
+    </div>
+  </section>
+</main>
+
+<dialog id="alerts-dialog">
+  <h2 style="margin-top:0">Alert channels</h2>
+  <p class="muted">Alerts go to the dashboard log always. Enable channels below to reach stewards' phones.</p>
+  <form id="alerts-form" method="dialog">
+    <label>Send from level <select name="min_level"><option>WATCH</option><option>DANGER</option><option>CRITICAL</option></select></label>
+    <fieldset><legend><label style="display:inline"><input type="checkbox" name="telegram.enabled"> Telegram</label></legend>
+      <label>Bot token <input type="password" name="telegram.bot_token"></label>
+      <label>Chat ID <input type="text" name="telegram.chat_id"></label></fieldset>
+    <fieldset><legend><label style="display:inline"><input type="checkbox" name="sms.enabled"> SMS (Twilio)</label></legend>
+      <label>Account SID <input type="text" name="sms.account_sid"></label>
+      <label>Auth token <input type="password" name="sms.auth_token"></label>
+      <label>From number <input type="text" name="sms.from_number"></label>
+      <label>To number <input type="text" name="sms.to_number"></label></fieldset>
+    <fieldset><legend><label style="display:inline"><input type="checkbox" name="email.enabled"> Email</label></legend>
+      <label>SMTP host <input type="text" name="email.host"></label>
+      <label>Port <input type="number" name="email.port"></label>
+      <label>Username <input type="text" name="email.username"></label>
+      <label>Password <input type="password" name="email.password"></label>
+      <label>From <input type="text" name="email.sender"></label>
+      <label>To <input type="text" name="email.recipients"></label></fieldset>
+    <fieldset><legend><label style="display:inline"><input type="checkbox" name="webhook.enabled"> Webhook</label></legend>
+      <label>URL <input type="text" name="webhook.url"></label></fieldset>
+    <p class="muted" id="alerts-result"></p>
+    <div class="row">
+      <button type="button" class="secondary" id="alerts-test">Send test message</button>
+      <button type="button" class="secondary" id="alerts-close">Close</button>
+      <button type="button" id="alerts-save">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+<script src="{{ url_for('static', filename='camera.js') }}"></script>
+<script defer src="{{ url_for('static', filename='scene.js') }}"></script>
+</body>
+</html>
