@@ -108,9 +108,10 @@ On Windows just double-click **`start.bat`**. The first start trains the arrival
 early-warning study (about a minute, once). The YOLOv8n weights (~6 MB) download automatically the
 first time you analyse footage; after that everything works offline.
 
-**Optional dense-crowd counting:** install PyTorch, train CSRNet ([`vision/csrnet.py`](crowdsense/vision/csrnet.py))
-on a public crowd-counting dataset such as ShanghaiTech Part B, and save the weights as
-`models/csrnet.pth`. Zones above 2 people/m² then use the density map instead of the detector count.
+**Optional dense-crowd counting:** train CSRNet on the ShanghaiTech dataset with
+`python -m crowdsense.vision.train_csrnet` (step-by-step guide for a free Colab GPU:
+[`docs/CSRNET_TRAINING.md`](docs/CSRNET_TRAINING.md)). The resulting `models/csrnet.pth` (65 MB) is picked
+up automatically: zones above 2 people/m² then use the density map instead of the detector count.
 
 ## Using the dashboard
 
@@ -160,13 +161,14 @@ crowdsense/
 │   ├── vision/
 │   │   ├── detector.py     # YOLOv8 (HOG fallback) + hybrid dense counting
 │   │   ├── csrnet.py       # CSRNet density-map network (optional)
+│   │   ├── train_csrnet.py # CSRNet training on ShanghaiTech
 │   │   ├── calibration.py  # pixel → metre homography, zone area
 │   │   ├── tracker.py      # ByteTrack-style tracker, line counter, counter-flow, stop-and-go
 │   │   └── pipeline.py     # camera store and footage analysis
 │   ├── templates/          # dashboard and incident report
 │   └── static/             # dashboard, camera panel, 3D view (Three.js), Chart.js
-├── tests/                  # pytest suite (30 tests)
-├── docs/EXPO_GUIDE.md      # demo script and judges' questions
+├── tests/                  # pytest suite (31 tests)
+├── docs/                   # expo guide, CSRNet training guide
 ├── models/                 # trained model and study results (generated)
 ├── data/                   # audit log, camera settings, analysed frames (generated)
 ├── run.py, start.bat
@@ -180,12 +182,12 @@ pip install -r requirements-dev.txt
 pytest
 ```
 
-30 tests cover: people are conserved and never exceed jam density; closed and reserve paths carry no
+31 tests cover: people are conserved and never exceed jam density; closed and reserve paths carry no
 flow; the forecast is reproducible and **cannot see a future announcement**; the platform change is
 warned at least 8 minutes before the crush; recommendations always lower the risk and the top one
 prevents the crush; camera counts correct the model; calibration maps a floor rectangle to metres;
 line counting, counter-flow and stop-and-go on synthetic tracks; the full camera pipeline on a
-synthetic video; the gate queue; alert escalation, cool-down and secret masking; the API end to end.
+synthetic video; the gate queue; the CSRNet training pipeline; alert escalation, cool-down and secret masking; the API end to end.
 
 ## Limitations and next steps
 
@@ -193,7 +195,7 @@ synthetic video; the gate queue; alert escalation, cool-down and secret masking;
   calibrated on real events. The early-warning numbers are results on the model. Next: calibrate on
   recorded footage of real events and report accuracy and warning time on those.
 - **Dense crowds.** YOLO undercounts above roughly 2 people/m² because people hide each other. The
-  CSRNet path exists but needs trained weights.
+  CSRNet path and its training script exist; the model has to be trained once (see the guide).
 - **Camera tests.** The vision pipeline is tested with synthetic tracks and video. It still has to be
   validated on real CCTV footage.
 - **Alert channels** were tested with fakes; each needs your own credentials and one test message.

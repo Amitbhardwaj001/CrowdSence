@@ -369,3 +369,36 @@ def test_api_camera_flow(client):
     bad = client.post("/api/cameras/fob-cam/upload", data={"file": (io.BytesIO(b"x"), "a.txt")},
                       content_type="multipart/form-data")
     assert bad.status_code == 400
+
+
+# ---------------------------------------------------------------- CSRNet training (needs PyTorch)
+def _fake_shanghaitech(root, rng):
+    from scipy.io import savemat
+    for split, n in (("train", 3), ("test", 2)):
+        d = root / "part_B" / f"{split}_data"
+        (d / "images").mkdir(parents=True)
+        (d / "ground-truth").mkdir(parents=True)
+        for i in range(1, n + 1):
+            pts = rng.uniform([0, 0], [300, 260], (12, 2))
+            cv2.imwrite(str(d / "images" / f"IMG_{i}.jpg"), np.full((260, 300, 3), 100, np.uint8))
+            st = np.empty((1, 1), dtype=[("location", "O"), ("number", "O")])
+            st[0, 0]["location"], st[0, 0]["number"] = pts, np.array([[12]])
+            cell = np.empty((1, 1), dtype=object)
+            cell[0, 0] = st
+            savemat(str(d / "ground-truth" / f"GT_IMG_{i}.mat"), {"image_info": cell})
+
+
+def test_csrnet_training_pipeline(tmp_path):
+    pytest.importorskip("torch")
+    from crowdsense.vision import train_csrnet as tc
+    from crowdsense.vision.detector import DensityCounter
+    _fake_shanghaitech(tmp_path / "ds", np.random.default_rng(0))
+    pairs = tc.find_pairs(tmp_path / "ds", ["B"], "train")
+    assert len(pairs) == 3
+    img, d = tc.prepare(*pairs[0], adaptive=False, cache=tmp_path / "cache")
+    assert img.shape[0] % 8 == 0 and d.sum() == pytest.approx(12, abs=1e-3)   # every head counts once
+    tc.CACHE = tmp_path / "cache"
+    out = tmp_path / "csrnet.pth"
+    m = tc.train(tmp_path / "ds", "B", epochs=1, batch=2, crop=128, workers=0, vgg=False, out=out, eval_every=1)
+    assert out.exists() and m["best"]["mae"] >= 0
+    assert DensityCounter(out).available
